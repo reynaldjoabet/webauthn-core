@@ -9,99 +9,87 @@ package webauthn.domain
 // members each format defines. `x5c` chains are DER certificates, leaf-first.
 // ---------------------------------------------------------------------------
 
-sealed trait AttestationStatement extends Product with Serializable {
-  def format: AttestationStatementFormat
-}
-
-object AttestationStatement {
+enum AttestationStatement derives CanEqual {
 
   /**
     * §8.2 Packed. `x5c` is empty for self attestation (sig made with the credential private key)
     * and non-empty for Basic/AttCA attestation.
     */
-  final case class Packed(
+  case Packed(
       alg: CoseAlgorithmIdentifier,
       sig: NonEmptyBytes,
       x5c: Vector[NonEmptyBytes]
-  ) extends AttestationStatement {
-    val format: AttestationStatementFormat = AttestationStatementFormat.Packed
-  }
+  )
 
   /**
     * §8.3 TPM. `certInfo` is a TPMS_ATTEST and `pubArea` a TPMT_PUBLIC.
     */
-  final case class Tpm(
+  case Tpm(
       ver: NonBlankText,
       alg: CoseAlgorithmIdentifier,
       sig: NonEmptyBytes,
       x5c: Vector[NonEmptyBytes],
       certInfo: NonEmptyBytes,
       pubArea: NonEmptyBytes
-  ) extends AttestationStatement {
-    val format: AttestationStatementFormat = AttestationStatementFormat.Tpm
-  }
+  )
 
   /**
     * §8.4 Android Key Attestation.
     */
-  final case class AndroidKey(
+  case AndroidKey(
       alg: CoseAlgorithmIdentifier,
       sig: NonEmptyBytes,
       x5c: Vector[NonEmptyBytes]
-  ) extends AttestationStatement {
-
-    val format: AttestationStatementFormat =
-      AttestationStatementFormat.AndroidKey
-
-  }
+  )
 
   /**
     * §8.5 Android SafetyNet. `response` is the SafetyNet JWS, UTF-8 bytes.
     */
-  final case class AndroidSafetyNet(
+  case AndroidSafetyNet(
       ver: NonBlankText,
       response: NonEmptyBytes
-  ) extends AttestationStatement {
-
-    val format: AttestationStatementFormat =
-      AttestationStatementFormat.AndroidSafetyNet
-
-  }
+  )
 
   /**
     * §8.6 FIDO U2F. `x5c` always holds exactly the attestation certificate.
     */
-  final case class FidoU2f(
+  case FidoU2f(
       sig: NonEmptyBytes,
       x5c: Vector[NonEmptyBytes]
-  ) extends AttestationStatement {
-    val format: AttestationStatementFormat = AttestationStatementFormat.FidoU2f
-  }
+  )
 
   /**
     * §8.8 Apple Anonymous. The nonce is verified from the leaf cert extension; there is no
     * signature member.
     */
-  final case class Apple(
+  case Apple(
       x5c: Vector[NonEmptyBytes]
-  ) extends AttestationStatement {
-    val format: AttestationStatementFormat = AttestationStatementFormat.Apple
-  }
+  )
 
   /**
     * §8.7 None. Empty attStmt map.
     */
-  case object None extends AttestationStatement {
-    val format: AttestationStatementFormat = AttestationStatementFormat.None
-  }
+  case None
 
   /**
     * An attestation format this library does not model; the raw attStmt CBOR is retained so callers
-    * can still inspect or reject it.
+    * can still inspect or reject it. `fmt` is the format as read off the wire.
     */
-  final case class Unrecognized(
-      format: AttestationStatementFormat,
+  case Unrecognized(
+      fmt: AttestationStatementFormat,
       attStmt: NonEmptyBytes
-  ) extends AttestationStatement
+  )
+
+  def format: AttestationStatementFormat =
+    this match {
+      case _: Packed            => AttestationStatementFormat.Packed
+      case _: Tpm               => AttestationStatementFormat.Tpm
+      case _: AndroidKey        => AttestationStatementFormat.AndroidKey
+      case _: AndroidSafetyNet  => AttestationStatementFormat.AndroidSafetyNet
+      case _: FidoU2f           => AttestationStatementFormat.FidoU2f
+      case _: Apple             => AttestationStatementFormat.Apple
+      case None                 => AttestationStatementFormat.None
+      case Unrecognized(fmt, _) => fmt
+    }
 
 }

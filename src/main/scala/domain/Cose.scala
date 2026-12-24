@@ -12,66 +12,38 @@ package webauthn.domain
 /**
   * COSE key type, the CBOR `kty` label (RFC 9053 §7).
   */
-enum CoseKeyType derives CanEqual {
+enum CoseKeyType(val label: Int) derives CanEqual {
 
-  case Okp // 1 — Octet Key Pair (Ed25519, etc.)
-  case Ec2 // 2 — Double-coordinate elliptic curve
-  case Rsa // 3 — RSA
-
-  def label: Int =
-    this match {
-      case Okp => 1
-      case Ec2 => 2
-      case Rsa => 3
-    }
+  case Okp extends CoseKeyType(1) // Octet Key Pair (Ed25519, etc.)
+  case Ec2 extends CoseKeyType(2) // Double-coordinate elliptic curve
+  case Rsa extends CoseKeyType(3) // RSA
 
 }
 
 object CoseKeyType {
 
   def fromLabel(label: Int): Option[CoseKeyType] =
-    label match {
-      case 1 => Some(Okp)
-      case 2 => Some(Ec2)
-      case 3 => Some(Rsa)
-      case _ => None
-    }
+    values.find(_.label == label)
 
 }
 
 /**
   * COSE elliptic curve, the CBOR `crv` label (IANA COSE Elliptic Curves).
   */
-enum CoseEllipticCurve derives CanEqual {
+enum CoseEllipticCurve(val label: Int) derives CanEqual {
 
-  case P256      // 1  — NIST P-256 (secp256r1)
-  case P384      // 2  — NIST P-384 (secp384r1)
-  case P521      // 3  — NIST P-521 (secp521r1)
-  case Ed25519   // 6  — Ed25519 for use with EdDSA
-  case Secp256k1 // 8  — secp256k1
-
-  def label: Int =
-    this match {
-      case P256      => 1
-      case P384      => 2
-      case P521      => 3
-      case Ed25519   => 6
-      case Secp256k1 => 8
-    }
+  case P256      extends CoseEllipticCurve(1) // NIST P-256 (secp256r1)
+  case P384      extends CoseEllipticCurve(2) // NIST P-384 (secp384r1)
+  case P521      extends CoseEllipticCurve(3) // NIST P-521 (secp521r1)
+  case Ed25519   extends CoseEllipticCurve(6) // Ed25519 for use with EdDSA
+  case Secp256k1 extends CoseEllipticCurve(8) // secp256k1
 
 }
 
 object CoseEllipticCurve {
 
   def fromLabel(label: Int): Option[CoseEllipticCurve] =
-    label match {
-      case 1 => Some(P256)
-      case 2 => Some(P384)
-      case 3 => Some(P521)
-      case 6 => Some(Ed25519)
-      case 8 => Some(Secp256k1)
-      case _ => None
-    }
+    values.find(_.label == label)
 
 }
 
@@ -82,37 +54,21 @@ object CoseEllipticCurve {
   * a raw [[CoseAlgorithmIdentifier]] so unknown algorithms round-trip without loss; map to this
   * enum when dispatching verification logic.
   */
-enum CoseAlgorithm derives CanEqual {
+enum CoseAlgorithm(val identifier: CoseAlgorithmIdentifier, val keyType: CoseKeyType)
+    derives CanEqual {
 
-  case EdDSA
-  case ES256, ES384, ES512, ES256K
-  case RS256, RS384, RS512
-  case PS256, PS384, PS512
-  case RS1
-
-  def identifier: CoseAlgorithmIdentifier =
-    CoseAlgorithmIdentifier.applyUnsafe(this match {
-      case EdDSA  => -8
-      case ES256  => -7
-      case ES384  => -35
-      case ES512  => -36
-      case ES256K => -47
-      case RS256  => -257
-      case RS384  => -258
-      case RS512  => -259
-      case PS256  => -37
-      case PS384  => -38
-      case PS512  => -39
-      case RS1    => -65535
-    })
-
-  def keyType: CoseKeyType =
-    this match {
-      case EdDSA                                               => CoseKeyType.Okp
-      case ES256 | ES384 | ES512 | ES256K                      => CoseKeyType.Ec2
-      case RS256 | RS384 | RS512 | PS256 | PS384 | PS512 | RS1 =>
-        CoseKeyType.Rsa
-    }
+  case EdDSA  extends CoseAlgorithm(CoseAlgorithmIdentifier(-8), CoseKeyType.Okp)
+  case ES256  extends CoseAlgorithm(CoseAlgorithmIdentifier(-7), CoseKeyType.Ec2)
+  case ES384  extends CoseAlgorithm(CoseAlgorithmIdentifier(-35), CoseKeyType.Ec2)
+  case ES512  extends CoseAlgorithm(CoseAlgorithmIdentifier(-36), CoseKeyType.Ec2)
+  case ES256K extends CoseAlgorithm(CoseAlgorithmIdentifier(-47), CoseKeyType.Ec2)
+  case RS256  extends CoseAlgorithm(CoseAlgorithmIdentifier(-257), CoseKeyType.Rsa)
+  case RS384  extends CoseAlgorithm(CoseAlgorithmIdentifier(-258), CoseKeyType.Rsa)
+  case RS512  extends CoseAlgorithm(CoseAlgorithmIdentifier(-259), CoseKeyType.Rsa)
+  case PS256  extends CoseAlgorithm(CoseAlgorithmIdentifier(-37), CoseKeyType.Rsa)
+  case PS384  extends CoseAlgorithm(CoseAlgorithmIdentifier(-38), CoseKeyType.Rsa)
+  case PS512  extends CoseAlgorithm(CoseAlgorithmIdentifier(-39), CoseKeyType.Rsa)
+  case RS1    extends CoseAlgorithm(CoseAlgorithmIdentifier(-65535), CoseKeyType.Rsa)
 
 }
 

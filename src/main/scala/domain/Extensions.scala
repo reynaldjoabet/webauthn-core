@@ -16,27 +16,19 @@ import io.circe.Json
 /**
   * `largeBlob` support level requested at registration.
   */
-enum LargeBlobSupport derives CanEqual {
+enum LargeBlobSupport(val value: String) derives CanEqual {
 
-  case Required
-  case Preferred
+  case Required  extends LargeBlobSupport("required")
+  case Preferred extends LargeBlobSupport("preferred")
 
-  override def toString: String =
-    this match {
-      case Required  => "required"
-      case Preferred => "preferred"
-    }
+  override def toString: String = value
 
 }
 
 object LargeBlobSupport {
 
   def fromString(value: String): Option[LargeBlobSupport] =
-    value match {
-      case "required"  => Some(Required)
-      case "preferred" => Some(Preferred)
-      case _           => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
@@ -128,30 +120,18 @@ object ClientExtensionOutputs {
   * CBOR `credProtect` policy, surfaced in authenticator extension outputs. Carried on the wire as a
   * CTAP2 uint (0x01–0x03).
   */
-enum CredentialProtectionPolicy derives CanEqual {
+enum CredentialProtectionPolicy(val label: Int) derives CanEqual {
 
-  case UserVerificationOptional
-  case UserVerificationOptionalWithCredentialIdList
-  case UserVerificationRequired
-
-  def label: Int =
-    this match {
-      case UserVerificationOptional                     => 1
-      case UserVerificationOptionalWithCredentialIdList => 2
-      case UserVerificationRequired                     => 3
-    }
+  case UserVerificationOptional                     extends CredentialProtectionPolicy(1)
+  case UserVerificationOptionalWithCredentialIdList extends CredentialProtectionPolicy(2)
+  case UserVerificationRequired                     extends CredentialProtectionPolicy(3)
 
 }
 
 object CredentialProtectionPolicy {
 
   def fromLabel(label: Int): Option[CredentialProtectionPolicy] =
-    label match {
-      case 1 => Some(UserVerificationOptional)
-      case 2 => Some(UserVerificationOptionalWithCredentialIdList)
-      case 3 => Some(UserVerificationRequired)
-      case _ => None
-    }
+    values.find(_.label == label)
 
 }
 

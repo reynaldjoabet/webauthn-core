@@ -12,22 +12,28 @@ import io.github.iltotore.iron.constraint.string.*
 
 // ---------------------------------------------------------------------------
 // Generic refined primitives
+//
+// Text and bytes that go straight to codecs, Base64 and the JCA are subtypes, so
+// they can be used as String / Vector[Byte]. Identifiers that are only carried
+// around (user handle, credential id, account id, ceremony id), the signature
+// counter and the COSE algorithm number are RefinedType, so that one can't be
+// passed where another, or a plain value, is expected.
 // ---------------------------------------------------------------------------
 
 type NonBlankText = NonBlankText.T
-object NonBlankText extends RefinedType[String, Not[Blank]]
+object NonBlankText extends RefinedSubtype[String, Not[Blank]]
 
 type Base64UrlNoPadding = Base64UrlNoPadding.T
-object Base64UrlNoPadding extends RefinedType[String, Match["^[A-Za-z0-9_-]*$"]]
+object Base64UrlNoPadding extends RefinedSubtype[String, Match["^[A-Za-z0-9_-]*$"]]
 
 type NonEmptyBase64UrlNoPadding = NonEmptyBase64UrlNoPadding.T
-object NonEmptyBase64UrlNoPadding extends RefinedType[String, Match["^[A-Za-z0-9_-]+$"]]
+object NonEmptyBase64UrlNoPadding extends RefinedSubtype[String, Match["^[A-Za-z0-9_-]+$"]]
 
 type NonEmptyBytes = NonEmptyBytes.T
-object NonEmptyBytes extends RefinedType[Vector[Byte], MinLength[1]]
+object NonEmptyBytes extends RefinedSubtype[Vector[Byte], MinLength[1]]
 
 type ChallengeBytes = ChallengeBytes.T
-object ChallengeBytes extends RefinedType[Vector[Byte], MinLength[16]]
+object ChallengeBytes extends RefinedSubtype[Vector[Byte], MinLength[16]]
 
 type UserHandle = UserHandle.T
 object UserHandle extends RefinedType[Vector[Byte], MinLength[1] & MaxLength[64]]
@@ -36,10 +42,10 @@ type CredentialId = CredentialId.T
 object CredentialId extends RefinedType[Vector[Byte], MinLength[1] & MaxLength[1023]]
 
 type Aaguid = Aaguid.T
-object Aaguid extends RefinedType[Vector[Byte], FixedLength[16]]
+object Aaguid extends RefinedSubtype[Vector[Byte], FixedLength[16]]
 
 type RpIdHash = RpIdHash.T
-object RpIdHash extends RefinedType[Vector[Byte], FixedLength[32]]
+object RpIdHash extends RefinedSubtype[Vector[Byte], FixedLength[32]]
 
 /**
   * Signature counter, a 32-bit unsigned integer (§6.1.1).
@@ -48,14 +54,14 @@ type SignCount = SignCount.T
 object SignCount extends RefinedType[Long, Interval.Closed[0L, 4294967295L]]
 
 type TimeoutMillis = TimeoutMillis.T
-object TimeoutMillis extends RefinedType[Long, Positive]
+object TimeoutMillis extends RefinedSubtype[Long, Positive]
 
 type CoseAlgorithmIdentifier = CoseAlgorithmIdentifier.T
 object CoseAlgorithmIdentifier extends RefinedType[Int, Pure] {
 
-  val EdDSA: CoseAlgorithmIdentifier = applyUnsafe(-8)
-  val ES256: CoseAlgorithmIdentifier = applyUnsafe(-7)
-  val RS256: CoseAlgorithmIdentifier = applyUnsafe(-257)
+  val EdDSA: CoseAlgorithmIdentifier = CoseAlgorithmIdentifier(-8)
+  val ES256: CoseAlgorithmIdentifier = CoseAlgorithmIdentifier(-7)
+  val RS256: CoseAlgorithmIdentifier = CoseAlgorithmIdentifier(-257)
 
 }
 
@@ -71,19 +77,19 @@ type RelyingPartyId = RelyingPartyId.T
   * Do not over-validate this with a regex. Actual RP ID validity depends on origin, effective
   * domain, registrable domain suffix, and browser rules.
   */
-object RelyingPartyId extends RefinedType[String, Not[Blank]]
+object RelyingPartyId extends RefinedSubtype[String, Not[Blank]]
 
 type RelyingPartyName = RelyingPartyName.T
-object RelyingPartyName extends RefinedType[String, Not[Blank]]
+object RelyingPartyName extends RefinedSubtype[String, Not[Blank]]
 
 type Origin = Origin.T
-object Origin extends RefinedType[String, Not[Blank]]
+object Origin extends RefinedSubtype[String, Not[Blank]]
 
 type UserAccountId = UserAccountId.T
 object UserAccountId extends RefinedType[UUID, Pure]
 
 type UserName = UserName.T
-object UserName extends RefinedType[String, Not[Blank]]
+object UserName extends RefinedSubtype[String, Not[Blank]]
 
 /**
   * Human-displayable name. WebAuthn allows an empty displayName if no suitable human-palatable name
@@ -106,235 +112,151 @@ final case class WebAuthnUser(
 
 // ---------------------------------------------------------------------------
 // WebAuthn enums / DOMString-like values
+//
+// Closed lists (they change only when this code does) are enums carrying their
+// wire value; open lists, where browsers and authenticators may bring values
+// this code never names and those should still work, are refined types with
+// named constants for the known values.
 // ---------------------------------------------------------------------------
 
-enum PublicKeyCredentialType derives CanEqual {
+enum PublicKeyCredentialType(val value: String) derives CanEqual {
 
-  case PublicKey
+  case PublicKey extends PublicKeyCredentialType("public-key")
 
-  override def toString: String =
-    this match {
-      case PublicKey => "public-key"
-    }
+  override def toString: String = value
 
 }
 
 object PublicKeyCredentialType {
 
   def fromString(value: String): Option[PublicKeyCredentialType] =
-    value match {
-      case "public-key" => Some(PublicKey)
-      case _            => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum ClientDataType derives CanEqual {
+enum ClientDataType(val value: String) derives CanEqual {
 
-  case Create
-  case Get
+  case Create extends ClientDataType("webauthn.create")
+  case Get    extends ClientDataType("webauthn.get")
 
-  override def toString: String =
-    this match {
-      case Create => "webauthn.create"
-      case Get    => "webauthn.get"
-    }
+  override def toString: String = value
 
 }
 
 object ClientDataType {
 
   def fromString(value: String): Option[ClientDataType] =
-    value match {
-      case "webauthn.create" => Some(Create)
-      case "webauthn.get"    => Some(Get)
-      case _                 => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum AuthenticatorTransport derives CanEqual {
+/**
+  * Open list: WebAuthn asks clients and RPs to tolerate transports minted after they shipped, so
+  * any non-blank value is kept as it arrived.
+  */
+type AuthenticatorTransport = AuthenticatorTransport.T
 
-  case Usb
-  case Nfc
-  case Ble
-  case SmartCard // WebAuthn L3
-  case Hybrid    // WebAuthn L3 (replaced L1 "cable")
-  case Internal
-  case Unknown(value: String)
+object AuthenticatorTransport extends RefinedSubtype[String, Not[Blank]] {
 
-  override def toString: String =
-    this match {
-      case Usb            => "usb"
-      case Nfc            => "nfc"
-      case Ble            => "ble"
-      case SmartCard      => "smart-card"
-      case Hybrid         => "hybrid"
-      case Internal       => "internal"
-      case Unknown(value) => value.toLowerCase()
-    }
+  val Usb: AuthenticatorTransport       = AuthenticatorTransport("usb")
+  val Nfc: AuthenticatorTransport       = AuthenticatorTransport("nfc")
+  val Ble: AuthenticatorTransport       = AuthenticatorTransport("ble")
+  val SmartCard: AuthenticatorTransport = AuthenticatorTransport("smart-card") // WebAuthn L3
+  val Hybrid: AuthenticatorTransport    = AuthenticatorTransport("hybrid")     // L3 (L1 "cable")
+  val Internal: AuthenticatorTransport  = AuthenticatorTransport("internal")
+
+  val known: Vector[AuthenticatorTransport] = Vector(Usb, Nfc, Ble, SmartCard, Hybrid, Internal)
 
 }
 
-object AuthenticatorTransport {
+enum AuthenticatorAttachment(val value: String) derives CanEqual {
 
-  /**
-    * Total: WebAuthn asks clients and RPs to tolerate transports minted after they shipped, so
-    * unrecognised values are retained, not rejected.
-    */
-  def fromString(value: String): AuthenticatorTransport =
-    value match {
-      case "usb"        => Usb
-      case "nfc"        => Nfc
-      case "ble"        => Ble
-      case "smart-card" => SmartCard
-      case "hybrid"     => Hybrid
-      case "internal"   => Internal
-      case other        => Unknown(other)
-    }
+  case Platform      extends AuthenticatorAttachment("platform")
+  case CrossPlatform extends AuthenticatorAttachment("cross-platform")
 
-}
-
-enum AuthenticatorAttachment derives CanEqual {
-
-  case Platform
-  case CrossPlatform
-
-  override def toString: String =
-    this match {
-      case Platform      => "platform"
-      case CrossPlatform => "cross-platform"
-    }
+  override def toString: String = value
 
 }
 
 object AuthenticatorAttachment {
 
   def fromString(value: String): Option[AuthenticatorAttachment] =
-    value match {
-      case "platform"       => Some(Platform)
-      case "cross-platform" => Some(CrossPlatform)
-      case _                => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum ResidentKeyRequirement derives CanEqual {
+enum ResidentKeyRequirement(val value: String) derives CanEqual {
 
-  case Discouraged
-  case Preferred
-  case Required
+  case Discouraged extends ResidentKeyRequirement("discouraged")
+  case Preferred   extends ResidentKeyRequirement("preferred")
+  case Required    extends ResidentKeyRequirement("required")
 
-  override def toString: String =
-    this match {
-      case Discouraged => "discouraged"
-      case Preferred   => "preferred"
-      case Required    => "required"
-    }
+  override def toString: String = value
 
 }
 
 object ResidentKeyRequirement {
 
   def fromString(value: String): Option[ResidentKeyRequirement] =
-    value match {
-      case "discouraged" => Some(Discouraged)
-      case "preferred"   => Some(Preferred)
-      case "required"    => Some(Required)
-      case _             => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum UserVerificationRequirement derives CanEqual {
+enum UserVerificationRequirement(val value: String) derives CanEqual {
 
-  case Required
-  case Preferred
-  case Discouraged
+  case Required    extends UserVerificationRequirement("required")
+  case Preferred   extends UserVerificationRequirement("preferred")
+  case Discouraged extends UserVerificationRequirement("discouraged")
 
-  override def toString: String =
-    this match {
-      case Required    => "required"
-      case Preferred   => "preferred"
-      case Discouraged => "discouraged"
-    }
+  override def toString: String = value
 
 }
 
 object UserVerificationRequirement {
 
   def fromString(value: String): Option[UserVerificationRequirement] =
-    value match {
-      case "required"    => Some(Required)
-      case "preferred"   => Some(Preferred)
-      case "discouraged" => Some(Discouraged)
-      case _             => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum AttestationConveyancePreference derives CanEqual {
+enum AttestationConveyancePreference(val value: String) derives CanEqual {
 
-  case None
-  case Indirect
-  case Direct
-  case Enterprise
+  case None       extends AttestationConveyancePreference("none")
+  case Indirect   extends AttestationConveyancePreference("indirect")
+  case Direct     extends AttestationConveyancePreference("direct")
+  case Enterprise extends AttestationConveyancePreference("enterprise")
 
-  override def toString: String =
-    this match {
-      case None       => "none"
-      case Indirect   => "indirect"
-      case Direct     => "direct"
-      case Enterprise => "enterprise"
-    }
+  override def toString: String = value
 
 }
 
 object AttestationConveyancePreference {
 
   def fromString(value: String): Option[AttestationConveyancePreference] =
-    value match {
-      case "none"       => Some(AttestationConveyancePreference.None)
-      case "indirect"   => Some(Indirect)
-      case "direct"     => Some(Direct)
-      case "enterprise" => Some(Enterprise)
-      case _            => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
-enum PublicKeyCredentialHint derives CanEqual {
+/**
+  * Open list: hints are advisory, so any non-blank value is kept as it arrived.
+  */
+type PublicKeyCredentialHint = PublicKeyCredentialHint.T
 
-  case SecurityKey
-  case ClientDevice
-  case Hybrid
-  case Unknown(value: String)
+object PublicKeyCredentialHint extends RefinedSubtype[String, Not[Blank]] {
 
-  override def toString: String =
-    this match {
-      case SecurityKey    => "security-key"
-      case ClientDevice   => "client-device"
-      case Hybrid         => "hybrid"
-      case Unknown(value) => value.toLowerCase()
-    }
+  val SecurityKey: PublicKeyCredentialHint  = PublicKeyCredentialHint("security-key")
+  val ClientDevice: PublicKeyCredentialHint = PublicKeyCredentialHint("client-device")
+  val Hybrid: PublicKeyCredentialHint       = PublicKeyCredentialHint("hybrid")
+
+  val known: Vector[PublicKeyCredentialHint] = Vector(SecurityKey, ClientDevice, Hybrid)
 
 }
 
-object PublicKeyCredentialHint {
-
-  /**
-    * Total: hints are advisory, so unrecognised values are retained.
-    */
-  def fromString(value: String): PublicKeyCredentialHint =
-    value match {
-      case "security-key"  => SecurityKey
-      case "client-device" => ClientDevice
-      case "hybrid"        => Hybrid
-      case other           => Unknown(other)
-    }
-
-}
-
+/**
+  * An enum although the registry is open: every format needs its own verifier, so a new one is a
+  * code change anyway. A format without one is kept as [[Unknown]] and dispatched to
+  * [[AttestationStatement.Unrecognized]] rather than rejected at parse time.
+  */
 enum AttestationStatementFormat derives CanEqual {
 
   case None
@@ -357,7 +279,7 @@ enum AttestationStatementFormat derives CanEqual {
       case FidoU2f          => "fido-u2f"
       case Apple            => "apple"
       case Compound         => "compound"
-      case Unknown(value)   => value.toLowerCase()
+      case Unknown(value)   => value
     }
 
 }
@@ -365,9 +287,7 @@ enum AttestationStatementFormat derives CanEqual {
 object AttestationStatementFormat {
 
   /**
-    * Total: an attestation object may carry a format this library does not model; it is retained as
-    * [[Unknown]] and dispatched to [[AttestationStatement.Unrecognized]] rather than rejected at
-    * parse time.
+    * Total: an unknown value is kept exactly as it arrived, so it round-trips through `toString`.
     */
   def fromString(value: String): AttestationStatementFormat =
     value match {
@@ -384,27 +304,19 @@ object AttestationStatementFormat {
 
 }
 
-enum TokenBindingStatus derives CanEqual {
+enum TokenBindingStatus(val value: String) derives CanEqual {
 
-  case Present
-  case Supported
+  case Present   extends TokenBindingStatus("present")
+  case Supported extends TokenBindingStatus("supported")
 
-  override def toString: String =
-    this match {
-      case Present   => "present"
-      case Supported => "supported"
-    }
+  override def toString: String = value
 
 }
 
 object TokenBindingStatus {
 
   def fromString(value: String): Option[TokenBindingStatus] =
-    value match {
-      case "present"   => Some(Present)
-      case "supported" => Some(Supported)
-      case _           => Option.empty
-    }
+    values.find(_.value == value)
 
 }
 
@@ -606,12 +518,13 @@ final case class AuthenticatorDataFlags(
 object AuthenticatorDataFlags {
 
   // Bit masks for the authenticator data flags octet (§6.1, Figure 5).
-  private val UP = 0x01 // user present
-  private val UV = 0x04 // user verified
-  private val BE = 0x08 // backup eligible
-  private val BS = 0x10 // backup state
-  private val AT = 0x40 // attested credential data included
-  private val ED = 0x80 // extension data included
+  // inline val: constants folded into toByte / fromByte.
+  private inline val UP = 0x01 // user present
+  private inline val UV = 0x04 // user verified
+  private inline val BE = 0x08 // backup eligible
+  private inline val BS = 0x10 // backup state
+  private inline val AT = 0x40 // attested credential data included
+  private inline val ED = 0x80 // extension data included
 
   def fromByte(flags: Byte): AuthenticatorDataFlags =
     AuthenticatorDataFlags(
@@ -639,7 +552,7 @@ final case class AttestedCredentialData(
     credentialPublicKeyBytes: NonEmptyBytes
 )
 
-enum CredentialPublicKeyEncoding {
+enum CredentialPublicKeyEncoding derives CanEqual {
 
   case CoseKey
   case SubjectPublicKeyInfo
@@ -708,7 +621,7 @@ object CredentialRecord {
 type CeremonyId = CeremonyId.T
 object CeremonyId extends RefinedType[UUID, Pure]
 
-enum CeremonyKind {
+enum CeremonyKind derives CanEqual {
 
   case Registration
   case Authentication
@@ -750,7 +663,7 @@ final case class VerifiedRegistration(
     attestation: VerifiedAttestation
 )
 
-enum AttestationTrust {
+enum AttestationTrust derives CanEqual {
 
   case None
   case Self
@@ -783,147 +696,56 @@ final case class VerifiedAuthentication(
 // Domain errors
 // ---------------------------------------------------------------------------
 
-sealed trait WebAuthnError extends Product with Serializable {
-  def message: String
-}
+enum WebAuthnError derives CanEqual {
 
-object WebAuthnError {
+  case InvalidBase64Url(value: String, reason: String)
+  case InvalidClientData(reason: String)
+  case InvalidAuthenticatorData(reason: String)
+  case InvalidAttestation(reason: String)
+  case InvalidAssertion(reason: String)
+  case ChallengeMismatch(expected: ChallengeBytes)
+  case OriginNotAllowed(origin: Origin)
+  case RelyingPartyIdMismatch(expected: RelyingPartyId)
+  case CredentialAlreadyRegistered(id: CredentialId)
+  case CredentialNotFound(id: CredentialId)
+  case CeremonyNotFound(id: CeremonyId)
+  case CeremonyExpired(id: CeremonyId)
+  case CredentialTypeMismatch(received: String)
+  case UserPresenceRequired
+  case UserVerificationRequired
+  case UserHandleMismatch(expected: UserHandle)
+  case UnsupportedAlgorithm(alg: CoseAlgorithmIdentifier)
+  case InvalidSignature
+  case SignatureCounterRollback(stored: SignCount, received: SignCount)
 
-  final case class InvalidBase64Url(value: String, reason: String) extends WebAuthnError {
-
-    override val message: String =
-      s"Invalid base64url value: $reason"
-
-  }
-
-  final case class InvalidClientData(reason: String) extends WebAuthnError {
-
-    override val message: String =
-      s"Invalid WebAuthn clientDataJSON: $reason"
-
-  }
-
-  final case class InvalidAuthenticatorData(reason: String) extends WebAuthnError {
-
-    override val message: String =
-      s"Invalid WebAuthn authenticatorData: $reason"
-
-  }
-
-  final case class InvalidAttestation(reason: String) extends WebAuthnError {
-
-    override val message: String =
-      s"Invalid WebAuthn attestation: $reason"
-
-  }
-
-  final case class InvalidAssertion(reason: String) extends WebAuthnError {
-
-    override val message: String =
-      s"Invalid WebAuthn assertion: $reason"
-
-  }
-
-  final case class ChallengeMismatch(expected: ChallengeBytes) extends WebAuthnError {
-
-    override val message: String =
-      "Returned WebAuthn challenge does not match the ceremony challenge"
-
-  }
-
-  final case class OriginNotAllowed(origin: Origin) extends WebAuthnError {
-
-    override val message: String =
-      s"Origin is not allowed for this relying party: $origin"
-
-  }
-
-  final case class RelyingPartyIdMismatch(expected: RelyingPartyId) extends WebAuthnError {
-
-    override val message: String =
-      s"Authenticator data does not match RP ID: $expected"
-
-  }
-
-  final case class CredentialAlreadyRegistered(id: CredentialId) extends WebAuthnError {
-
-    override val message: String =
-      "Credential is already registered"
-
-  }
-
-  final case class CredentialNotFound(id: CredentialId) extends WebAuthnError {
-
-    override val message: String =
-      "Credential was not found"
-
-  }
-
-  final case class CeremonyNotFound(id: CeremonyId) extends WebAuthnError {
-
-    override val message: String =
-      "WebAuthn ceremony was not found"
-
-  }
-
-  final case class CeremonyExpired(id: CeremonyId) extends WebAuthnError {
-
-    override val message: String =
-      "WebAuthn ceremony has expired"
-
-  }
-
-  final case class CredentialTypeMismatch(received: String) extends WebAuthnError {
-
-    override val message: String =
-      s"""Credential type must be "public-key", got: $received"""
-
-  }
-
-  case object UserPresenceRequired extends WebAuthnError {
-
-    override val message: String =
-      "The UP (user present) flag was not set in authenticator data"
-
-  }
-
-  case object UserVerificationRequired extends WebAuthnError {
-
-    override val message: String =
-      "User verification was required but the UV flag was not set"
-
-  }
-
-  final case class UserHandleMismatch(expected: UserHandle) extends WebAuthnError {
-
-    override val message: String =
-      "Returned user handle does not identify the user who owns the credential"
-
-  }
-
-  final case class UnsupportedAlgorithm(alg: CoseAlgorithmIdentifier) extends WebAuthnError {
-
-    override val message: String =
-      s"COSE algorithm is not supported: $alg"
-
-  }
-
-  case object InvalidSignature extends WebAuthnError {
-
-    override val message: String =
-      "WebAuthn signature verification failed"
-
-  }
-
-  final case class SignatureCounterRollback(
-      stored: SignCount,
-      received: SignCount
-  ) extends WebAuthnError {
-
-    override val message: String =
-      "Received signature counter is lower than or equal to the stored counter"
-
-  }
+  def message: String =
+    this match {
+      case InvalidBase64Url(_, reason)      => s"Invalid base64url value: $reason"
+      case InvalidClientData(reason)        => s"Invalid WebAuthn clientDataJSON: $reason"
+      case InvalidAuthenticatorData(reason) => s"Invalid WebAuthn authenticatorData: $reason"
+      case InvalidAttestation(reason)       => s"Invalid WebAuthn attestation: $reason"
+      case InvalidAssertion(reason)         => s"Invalid WebAuthn assertion: $reason"
+      case ChallengeMismatch(_)             =>
+        "Returned WebAuthn challenge does not match the ceremony challenge"
+      case OriginNotAllowed(origin)         => s"Origin is not allowed for this relying party: $origin"
+      case RelyingPartyIdMismatch(expected) => s"Authenticator data does not match RP ID: $expected"
+      case CredentialAlreadyRegistered(_)   => "Credential is already registered"
+      case CredentialNotFound(_)            => "Credential was not found"
+      case CeremonyNotFound(_)              => "WebAuthn ceremony was not found"
+      case CeremonyExpired(_)               => "WebAuthn ceremony has expired"
+      case CredentialTypeMismatch(received) =>
+        s"""Credential type must be "public-key", got: $received"""
+      case UserPresenceRequired =>
+        "The UP (user present) flag was not set in authenticator data"
+      case UserVerificationRequired =>
+        "User verification was required but the UV flag was not set"
+      case UserHandleMismatch(_) =>
+        "Returned user handle does not identify the user who owns the credential"
+      case UnsupportedAlgorithm(alg)      => s"COSE algorithm is not supported: $alg"
+      case InvalidSignature               => "WebAuthn signature verification failed"
+      case SignatureCounterRollback(_, _) =>
+        "Received signature counter is lower than or equal to the stored counter"
+    }
 
 }
 

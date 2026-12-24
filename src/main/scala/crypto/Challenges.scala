@@ -13,12 +13,12 @@ object Challenges {
   /**
     * Minimum challenge length the spec recommends.
     */
-  val MinLength: Int = 16
+  inline val MinLength = 16
 
   /**
     * Default challenge length used when none is specified.
     */
-  val DefaultLength: Int = 32
+  inline val DefaultLength = 32
 
   private val random = new SecureRandom()
 
@@ -29,7 +29,8 @@ object Challenges {
     )
     val buffer = new Array[Byte](length)
     random.nextBytes(buffer)
-    ChallengeBytes.applyUnsafe(buffer.toVector)
+    // assume: the length was checked above.
+    ChallengeBytes.assume(buffer.toVector)
   }
 
 }

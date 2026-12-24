@@ -15,8 +15,9 @@ object Base64Url {
   private val encoder = Base64.getUrlEncoder.withoutPadding
   private val decoder = Base64.getUrlDecoder
 
+  // assume: the URL-safe encoder without padding only emits the alphabet the type checks for.
   def encode(bytes: Array[Byte]): Base64UrlNoPadding =
-    Base64UrlNoPadding.applyUnsafe(encoder.encodeToString(bytes))
+    Base64UrlNoPadding.assume(encoder.encodeToString(bytes))
 
   def encode(bytes: Vector[Byte]): Base64UrlNoPadding =
     encode(bytes.toArray)

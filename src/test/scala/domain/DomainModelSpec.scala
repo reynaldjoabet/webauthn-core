@@ -30,30 +30,19 @@ class DomainModelSpec extends munit.FunSuite {
     assertEquals(UserVerificationRequirement.fromString("Required"), None)
   }
 
-  test("open wire enums retain unknown values without loss") {
-    val transports = List(
-      AuthenticatorTransport.Usb,
-      AuthenticatorTransport.Nfc,
-      AuthenticatorTransport.Ble,
-      AuthenticatorTransport.SmartCard,
-      AuthenticatorTransport.Hybrid,
-      AuthenticatorTransport.Internal
-    )
-    for (v <- transports)
-      assertEquals(AuthenticatorTransport.fromString(v.toString), v)
-    assertEquals(
-      AuthenticatorTransport.fromString("quantum"),
-      AuthenticatorTransport.Unknown("quantum")
-    )
+  test("open lists keep values they don't name, exactly as they arrived") {
+    for (v <- AuthenticatorTransport.known)
+      assertEquals(AuthenticatorTransport.either(v.value), Right(v))
+    assertEquals(AuthenticatorTransport.either("quantum").map(_.value: String), Right("quantum"))
+    assert(AuthenticatorTransport.either(" ").isLeft, "a blank transport must be rejected")
 
-    val hints = List(
-      PublicKeyCredentialHint.SecurityKey,
-      PublicKeyCredentialHint.ClientDevice,
-      PublicKeyCredentialHint.Hybrid
-    )
-    for (v <- hints)
-      assertEquals(PublicKeyCredentialHint.fromString(v.toString), v)
+    for (v <- PublicKeyCredentialHint.known)
+      assertEquals(PublicKeyCredentialHint.either(v.value), Right(v))
+    assertEquals(PublicKeyCredentialHint.either("Watch").map(_.value: String), Right("Watch"))
+    assert(PublicKeyCredentialHint.either("").isLeft, "an empty hint must be rejected")
+  }
 
+  test("attestation formats round-trip, unknown ones without changing case") {
     val formats = List(
       AttestationStatementFormat.None,
       AttestationStatementFormat.Packed,
@@ -62,7 +51,8 @@ class DomainModelSpec extends munit.FunSuite {
       AttestationStatementFormat.AndroidSafetyNet,
       AttestationStatementFormat.FidoU2f,
       AttestationStatementFormat.Apple,
-      AttestationStatementFormat.Compound
+      AttestationStatementFormat.Compound,
+      AttestationStatementFormat.Unknown("Acme-HSM")
     )
     for (v <- formats)
       assertEquals(AttestationStatementFormat.fromString(v.toString), v)
@@ -70,6 +60,17 @@ class DomainModelSpec extends munit.FunSuite {
       AttestationStatementFormat.fromString("acme-hsm"),
       AttestationStatementFormat.Unknown("acme-hsm")
     )
+  }
+
+  test("each attestation statement reports its own format") {
+    val bytes = NonEmptyBytes.either(Vector[Byte](1)).fold(fail(_), identity)
+    assertEquals(AttestationStatement.None.format, AttestationStatementFormat.None)
+    assertEquals(
+      AttestationStatement.FidoU2f(bytes, Vector(bytes)).format,
+      AttestationStatementFormat.FidoU2f
+    )
+    val unknown = AttestationStatementFormat.Unknown("acme-hsm")
+    assertEquals(AttestationStatement.Unrecognized(unknown, bytes).format, unknown)
   }
 
   test("authenticator data flags round-trip through their flags octet") {
@@ -125,7 +126,7 @@ class DomainModelSpec extends munit.FunSuite {
     for (alg <- CoseAlgorithm.values)
       assertEquals(CoseAlgorithm.fromIdentifier(alg.identifier), Some(alg))
     assertEquals(
-      CoseAlgorithm.fromIdentifier(CoseAlgorithmIdentifier.applyUnsafe(0)),
+      CoseAlgorithm.fromIdentifier(CoseAlgorithmIdentifier(0)),
       None
     )
   }
